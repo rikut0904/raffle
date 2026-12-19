@@ -16,8 +16,13 @@ import (
 	"google.golang.org/api/option"
 )
 
+type identitySource interface {
+	VerifyIDTokenAndCheckRevoked(context.Context, string) (*auth.Token, error)
+	GetUser(context.Context, string) (*auth.UserRecord, error)
+}
+
 type Client struct {
-	auth                 *auth.Client
+	auth                 identitySource
 	project, key, domain string
 	ids                  map[string]string
 }
@@ -81,12 +86,16 @@ func (f *Client) Verify(c echo.Context) (string, *auth.UserRecord, error) {
 		return "", nil, denied
 	}
 	ctx := r.Context()
-	token, err := f.auth.VerifyIDTokenAndCheckRevoked(ctx, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	if err != nil || token.AuthTime < time.Now().Unix()-300 {
+	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok || raw == "" {
+		return "", nil, denied
+	}
+	token, err := f.auth.VerifyIDTokenAndCheckRevoked(ctx, raw)
+	if err != nil || token == nil || token.UID == "" || token.AuthTime < time.Now().Unix()-300 {
 		return "", nil, denied
 	}
 	u, err := f.auth.GetUser(ctx, token.UID)
-	if err != nil || u.Disabled || u.Email == "" || !u.EmailVerified {
+	if err != nil || u == nil || u.UserInfo == nil || u.UID != token.UID || u.Disabled || u.Email == "" || !u.EmailVerified {
 		return "", nil, denied
 	}
 	id := f.ids[u.UID]
