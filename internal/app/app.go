@@ -29,8 +29,11 @@ func Run() error {
 	e.Use(middleware.Recover())
 	e.Use(session.Middleware(newSessionStore(cfg)))
 
-	commonID := auth.NewCommonID(cfg)
-	adminHandler, adminErr := buildAdminHandler(cfg, commonID)
+	identity, err := auth.New()
+	if err != nil {
+		return err
+	}
+	adminHandler, adminErr := buildAdminHandler(cfg, identity)
 	if adminErr != nil && adminHandler == nil {
 		return adminErr
 	}
@@ -39,36 +42,35 @@ func Run() error {
 		e.Logger.Warn(adminErr)
 	}
 
-	router.Register(e, adminHandler, commonID)
+	router.Register(e, adminHandler)
 
 	return e.Start(cfg.ServerAddr)
 }
 
 func newSessionStore(cfg config.Config) sessions.Store {
+	keys := [][]byte{[]byte(cfg.SessionSecret)}
 	if cfg.SessionEncryptionSecret != "" {
-		return sessions.NewCookieStore(
-			[]byte(cfg.SessionSecret),
-			[]byte(cfg.SessionEncryptionSecret),
-		)
+		keys = append(keys, []byte(cfg.SessionEncryptionSecret))
 	}
-
-	return sessions.NewCookieStore([]byte(cfg.SessionSecret))
+	store := sessions.NewCookieStore(keys...)
+	store.MaxAge(86400)
+	return store
 }
 
-func buildAdminHandler(cfg config.Config, commonID *auth.CommonID) (*handler.AdminHandler, error) {
+func buildAdminHandler(cfg config.Config, identity *auth.Client) (*handler.AdminHandler, error) {
 	db, err := database.NewPostgresConnection(cfg.DatabaseURL)
 	if err != nil {
-		return handler.NewUnavailableAdminHandler(commonID, fmt.Sprintf("database unavailable: %v", err)), err
+		return handler.NewUnavailableAdminHandler(identity, fmt.Sprintf("database unavailable: %v", err)), err
 	}
 
 	userRepository := userinfra.NewPostgresUserRepository(db)
 	raffleRepository := raffleinfra.NewPostgresRaffleRepository(db)
 	if cfg.AutoMigrate {
 		if err := database.Migrate(db); err != nil {
-			return handler.NewUnavailableAdminHandler(commonID, fmt.Sprintf("migration failed: %v", err)), err
+			return handler.NewUnavailableAdminHandler(identity, fmt.Sprintf("migration failed: %v", err)), err
 		}
 	}
 
 	adminUsecase := usecase.NewAdminUsecase(userRepository, raffleRepository)
-	return handler.NewAdminHandler(adminUsecase, commonID), nil
+	return handler.NewAdminHandler(adminUsecase, identity), nil
 }
