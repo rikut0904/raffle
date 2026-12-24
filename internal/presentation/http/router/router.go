@@ -4,14 +4,12 @@ import (
 	"net/http"
 	"strings"
 
-	"presentation-raffle/internal/infrastructure/auth"
-
 	"github.com/labstack/echo/v4"
 
 	"presentation-raffle/internal/presentation/http/handler"
 )
 
-func Register(e *echo.Echo, adminHandler *handler.AdminHandler, commonID *auth.CommonID) {
+func Register(e *echo.Echo, adminHandler *handler.AdminHandler) {
 	e.HTTPErrorHandler = customHTTPErrorHandler
 
 	e.Static("/css", "css")
@@ -22,21 +20,20 @@ func Register(e *echo.Echo, adminHandler *handler.AdminHandler, commonID *auth.C
 	})
 	e.GET("/dashboard", func(c echo.Context) error {
 		return c.File("html/dashboard.html")
-	}, PageAuthMiddleware(commonID))
+	}, PageAuthMiddleware())
 	e.GET("/raffle", func(c echo.Context) error {
 		return c.File("html/raffle.html")
-	}, PageAuthMiddleware(commonID))
+	}, PageAuthMiddleware())
 	e.GET("/login", func(c echo.Context) error {
 		return c.File("html/login.html")
 	})
 	e.GET("/auth/login", adminHandler.BeginLogin)
 	e.GET("/auth/signup", adminHandler.BeginSignup)
-	e.GET("/auth/callback", adminHandler.Callback)
+	e.POST("/auth/callback", adminHandler.Callback)
 	e.GET("/auth/logout", adminHandler.Logout)
-	e.GET("/auth/logout/callback", adminHandler.LogoutCallback)
 
 	api := e.Group("/api/dashboard")
-	api.Use(AuthMiddleware(commonID))
+	api.Use(AuthMiddleware())
 	api.GET("/me", adminHandler.GetMe)
 	api.GET("/raffles", adminHandler.ListRaffles)
 	api.GET("/raffles/:id", adminHandler.GetRaffle)

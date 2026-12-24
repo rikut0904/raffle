@@ -1,3 +1,5 @@
+[Firebase Authentication への移行手順](docs/firebase.md)
+
 ## 構築手順
 
 ### 1. 設定ファイル（.env）の準備
